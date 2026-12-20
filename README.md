@@ -113,12 +113,14 @@ Then open a pull request. Fixes to existing translations are welcome too.
 
 ### Releasing an update
 
-The app checks `https://github.com/tuliocll/YAXUI/releases/latest/download/manifest.json` on launch.
+The app checks `https://github.com/tuliocll/YAXUI/releases/latest/download/manifest.json` on launch. CI (`.github/workflows/build.yml`) builds and publishes everything:
 
-1. Bump `version` in `tinyjs.json`.
-2. On each OS, run `tinyjs publish --notes "what changed"`. It writes the zip/tarball and a `manifest.json` fragment to `dist/publish/`.
-3. Merge the fragments into one `manifest.json` (Windows goes in the `win` block, Linux in the per-arch `linux` blocks, macOS at the top level). Never overwrite one platform's block with another's.
-4. Upload the packages and `manifest.json` to a GitHub release. Make sure the URLs in the manifest point to that release's assets.
+1. Bump `version` in `tinyjs.json` and commit.
+2. Tag it with the same version and push: `git tag v1.3.0 && git push origin v1.3.0`.
+
+CI builds Windows x64, macOS (arm64 and x86_64) and Linux (x64 and arm64), merges the per-platform manifest fragments into one `manifest.json`, and creates the GitHub release with all of them. Run the workflow by hand (Actions → Build → Run workflow) to get the builds as artifacts without releasing.
+
+macOS builds are ad-hoc signed, not notarized, so Gatekeeper asks users to allow the app the first time.
 
 ---
 
