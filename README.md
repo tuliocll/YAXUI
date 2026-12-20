@@ -24,15 +24,17 @@ Runs on **Windows** (x64), **macOS** 15+ and **Linux** (glibc 2.35+, needs `libw
 
 ## What it does
 
-Drop your Xbox `.iso` files into the queue, set a destination folder, and let it rip. The app handles the conversion job orchestration so you don't have to babysit a terminal.
+Drop your Xbox `.iso` files on the window, hit Convert, and let it rip. The app handles the conversion job orchestration so you don't have to babysit a terminal.
 
 Key features:
 
-- **Conversion queue** — add multiple ISOs and process them in order
-- **Sequential or parallel conversion** — run jobs one-by-one or in configurable batches
-- **Per-game settings** — enable/disable individual items and set custom output folders per game
-- **Real-time progress** — live feedback per job pushed from the tinyjs backend to the page
-- **Stop anytime** — cancel the queue mid-run without killing the app
+- **Drag & drop** — drop one or many `.iso` files on the window, or browse for several at once; duplicates are skipped
+- **Conversion queue** — real file sizes, a checkbox to skip a game, and failed games retried on the next run
+- **Sequential or parallel conversion** — one at a time, or 2–8 at once from the settings
+- **Per-game destination** — each game can extract to its own folder; by default it goes next to its ISO
+- **Live status** — the file being extracted right now, and the real `extract-xiso` error when a game fails
+- **Stop anytime** — Stop kills the running `extract-xiso` and puts the game back in the queue
+- **Theme and language** — System, Light or Dark; English, Português (Brasil) or Español, picked in the settings and remembered
 - **Auto-update** — checks for a new release on launch and offers to install it
 
 The queue + UI is really the whole point here. The actual ISO extraction heavy lifting is done entirely by `extract-xiso` — I just built the interface and the job orchestration around it.
@@ -86,9 +88,28 @@ npm run package  # tinyjs build
 tinyjs.json            app config (name, version, window size, auto-update)
 backend/main.ts        txiki.js backend: spawns extract-xiso, pushes progress to the page
 src/                   React UI (calls tiny.dialog.* and tiny.api.call('convert', …))
+src/i18n/              translations (see Translating)
 public/extract-xiso/   extract-xiso binaries per OS, shipped with the app
 icon.png               1024×1024 app icon (source: design/icon.svg)
 ```
+
+### Translating
+
+All UI text lives in `src/i18n/`, one file per language. English (`en.ts`) is the source.
+
+To add a language:
+
+1. Copy `src/i18n/en.ts` to `src/i18n/<code>.ts` (e.g. `fr.ts`, `de.ts`, `pt-PT.ts`) and type it like the others:
+   ```ts
+   import type { Translation } from '.'
+   const fr: Translation = { 'header.addIsos': 'Ajouter des ISO', /* … */ }
+   export default fr
+   ```
+2. Translate the values only; keep the keys. `{name}` placeholders stay as they are. A key ending in `_one` is the singular form of its base key.
+3. Register it in `src/i18n/index.ts`, in `LANGUAGES` (the label is shown in the language picker, written in that language), and add its code to `detectLang()` if the system language should pick it automatically.
+4. Run `npm run build`. TypeScript fails on any missing or misspelled key, so a build that passes means the translation is complete.
+
+Then open a pull request. Fixes to existing translations are welcome too.
 
 ### Releasing an update
 
@@ -103,10 +124,11 @@ The app checks `https://github.com/tuliocll/YAXUI/releases/latest/download/manif
 
 ## Roadmap / Known Debt
 
-- [ ] **Make parallel jobs optional** — add a toggle and job count control to the settings modal instead of always running multi-job
-- [ ] **Per-job custom output paths** — allow setting an individual destination folder for each item in the queue, independent of the global output folder
-- [ ] **Better error handling** — right now if `extract-xiso` fails for a job, it just marks it as "error" and moves on. It would be nice to capture the error message and display it in the UI.
+- [ ] **Real progress percentage** — `extract-xiso` prints no percentage, so the bar is indeterminate; counting files from `extract-xiso -l` first could give a real one.
 - [ ] **Test the tinyjs build on Linux and macOS** — it ships the right `extract-xiso` per OS (macOS: arm64 and x64), but so far the tinyjs version has only been tested on Windows.
+- [x] **Make parallel jobs optional** — toggle and job count in the settings.
+- [x] **Per-job custom output paths** — set from each game's menu.
+- [x] **Better error handling** — the `extract-xiso` error is shown under the game.
 - [x] **Migrate to something lighter than Electron** — done with tinyjs instead of Tauri: about 6 MB instead of 150 MB+, with native dialogs and built-in auto-update.
 
 ---

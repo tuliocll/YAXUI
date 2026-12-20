@@ -1,22 +1,18 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Game, GameStatus } from '../lib/types';
 import type { ConversionSettings } from '../components/settings-modal';
+import { t } from '../i18n';
 
 function extractFileName(filePath: string): string {
   const segments = filePath.replace(/\\/g, '/').split('/');
   const file = segments[segments.length - 1] || 'Unknown';
-  return file.replace(/\.(iso|bin|img)$/i, '');
-}
-
-function estimateSize(): string {
-  const sizes = [0.68, 1.2, 2.1, 3.5, 4.0, 4.3, 4.7, 6.8, 7.2];
-  const s = sizes[Math.floor(Math.random() * sizes.length)];
-  return `${s.toFixed(2)} GB`;
+  return file.replace(/\.iso$/i, '');
 }
 
 export function useGameQueue() {
   const [games, setGames] = useState<Game[]>([]);
   const [isConverting, setIsConverting] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
   const [destination, setDestination] = useState('');
   const [settings, setSettings] = useState<ConversionSettings>({
     parallelEnabled: false,
@@ -24,21 +20,45 @@ export function useGameQueue() {
   });
   const cancelRef = useRef(false);
 
-  const addGame = useCallback((filePath: string) => {
-    const name = extractFileName(filePath);
-    const newGame: Game = {
-      id: crypto.randomUUID(),
-      name,
-      filePath,
-      size: estimateSize(),
-      status: 'queued',
-      progress: 0,
-      enabled: true,
-      customDestination: '',
-      addedAt: new Date(),
-    };
-    setGames((prev) => [...prev, newGame]);
+  const patchGame = useCallback((id: string, patch: Partial<Game>) => {
+    setGames((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
   }, []);
+
+  const addGames = useCallback((paths: string[]) => {
+    const isos = paths.filter((p) => /\.iso$/i.test(p));
+    if (isos.length === 0) return;
+    setGames((prev) => {
+      const known = new Set(prev.map((g) => g.filePath));
+      const fresh = [...new Set(isos)].filter((p) => !known.has(p));
+      return [
+        ...prev,
+        ...fresh.map((filePath) => ({
+          id: crypto.randomUUID(),
+          name: extractFileName(filePath),
+          filePath,
+          size: null,
+          status: 'queued' as GameStatus,
+          detail: '',
+          enabled: true,
+          customDestination: '',
+        })),
+      ];
+    });
+    tiny.api.call('sizes', { paths: isos }).then((sizes: (number | null)[]) => {
+      const byPath = new Map(isos.map((p, i) => [p, sizes[i]]));
+      setGames((prev) =>
+        prev.map((g) => (byPath.has(g.filePath) ? { ...g, size: byPath.get(g.filePath) ?? null } : g)),
+      );
+    });
+  }, []);
+
+  // Files dropped anywhere on the window; the bridge gives real paths.
+  useEffect(() => tiny.win.onDrop(addGames), [addGames]);
+
+  const browseGames = useCallback(async () => {
+    const paths = await tiny.dialog.openFiles({ types: ['iso'] });
+    if (paths) addGames(paths);
+  }, [addGames]);
 
   const removeGame = useCallback((id: string) => {
     setGames((prev) => prev.filter((g) => g.id !== id));
@@ -51,76 +71,54 @@ export function useGameQueue() {
   }, []);
 
   const setCustomDestination = useCallback(
-    (id: string, customDestination: string) => {
-      setGames((prev) =>
-        prev.map((g) => (g.id === id ? { ...g, customDestination } : g)),
-      );
-    },
-    [],
+    (id: string, customDestination: string) => patchGame(id, { customDestination }),
+    [patchGame],
   );
 
   const clearCompleted = useCallback(() => {
     setGames((prev) => prev.filter((g) => g.status !== 'completed'));
   }, []);
 
-  const clearAll = useCallback(() => {
-    setGames([]);
-    setIsConverting(false);
-    cancelRef.current = true;
+  const clearAll = useCallback(async () => {
+    const ok = await tiny.dialog.confirm(t('clearAll.title'), {
+      detail: t('clearAll.detail'),
+      ok: t('clearAll.ok'),
+      cancel: t('clearAll.cancel'),
+    });
+    if (ok) setGames([]);
   }, []);
-
-  const updateGameStatus = useCallback(
-    (id: string, status: GameStatus, progress: number = 0) => {
-      setGames((prev) =>
-        prev.map((g) => (g.id === id ? { ...g, status, progress } : g)),
-      );
-    },
-    [],
-  );
 
   const convertSingleGame = useCallback(
     async (game: Game): Promise<void> => {
       if (cancelRef.current) return;
-
-      const effectiveDest = game.customDestination || destination;
-      updateGameStatus(game.id, 'converting', 0);
+      patchGame(game.id, { status: 'converting', detail: '' });
 
       // Subscribe before starting: tinyjs drops pushes that arrive before a listener exists.
       const jobId = `${game.id}-${Date.now()}`;
       await new Promise<void>((resolve) => {
         const unsubs: Array<() => void> = [];
-        const cleanup = () => unsubs.forEach((fn) => fn());
-
-        unsubs.push(
-          tiny.api.on('xiso:progress', (data: { jobId: string }) => {
-            if (data.jobId !== jobId) return;
-            setGames((prev) =>
-              prev.map((g) =>
-                g.id === game.id
-                  ? { ...g, progress: Math.min(g.progress + 2, 99) }
-                  : g,
-              ),
-            );
-          }),
-        );
-
-        unsubs.push(
-          tiny.api.on('xiso:complete', (data: { jobId: string }) => {
-            if (data.jobId !== jobId) return;
-            cleanup();
-            updateGameStatus(game.id, 'completed', 100);
-            resolve();
-          }),
-        );
-
-        const fail = () => {
-          cleanup();
-          updateGameStatus(game.id, 'error', 0);
+        const finish = (patch: Partial<Game>) => {
+          unsubs.forEach((fn) => fn());
+          patchGame(game.id, patch);
           resolve();
         };
+        const fail = (message: string) =>
+          // A stopped job goes back to the queue instead of showing an error.
+          finish(
+            cancelRef.current
+              ? { status: 'queued', detail: '' }
+              : { status: 'error', detail: message },
+          );
+
         unsubs.push(
-          tiny.api.on('xiso:error', (data: { jobId: string }) => {
-            if (data.jobId === jobId) fail();
+          tiny.api.on('xiso:progress', (d: { jobId: string; line: string }) => {
+            if (d.jobId === jobId) patchGame(game.id, { detail: d.line });
+          }),
+          tiny.api.on('xiso:complete', (d: { jobId: string }) => {
+            if (d.jobId === jobId) finish({ status: 'completed', detail: '' });
+          }),
+          tiny.api.on('xiso:error', (d: { jobId: string; message: string }) => {
+            if (d.jobId === jobId) fail(d.message);
           }),
         );
 
@@ -128,12 +126,12 @@ export function useGameQueue() {
           .call('convert', {
             jobId,
             filePath: game.filePath,
-            destination: effectiveDest,
+            destination: game.customDestination || destination,
           })
-          .catch(fail);
+          .catch((err: string) => fail(String(err)));
       });
     },
-    [destination, updateGameStatus],
+    [destination, patchGame],
   );
 
   const startConversion = useCallback(async () => {
@@ -141,52 +139,42 @@ export function useGameQueue() {
     cancelRef.current = false;
 
     const enabledQueued = games.filter(
-      (g) => g.status === 'queued' && g.enabled,
+      (g) => (g.status === 'queued' || g.status === 'error') && g.enabled,
     );
-
-    if (settings.parallelEnabled) {
-      const batchSize = settings.parallelCount;
-      for (let i = 0; i < enabledQueued.length; i += batchSize) {
-        if (cancelRef.current) break;
-        const batch = enabledQueued.slice(i, i + batchSize);
-        // eslint-disable-next-line no-await-in-loop
-        await Promise.all(batch.map((game) => convertSingleGame(game)));
-      }
-    } else {
-      for (const game of enabledQueued) {
-        if (cancelRef.current) break;
-        // eslint-disable-next-line no-await-in-loop
-        await convertSingleGame(game);
-      }
+    const batchSize = settings.parallelEnabled ? settings.parallelCount : 1;
+    for (let i = 0; i < enabledQueued.length; i += batchSize) {
+      if (cancelRef.current) break;
+      const batch = enabledQueued.slice(i, i + batchSize);
+      // eslint-disable-next-line no-await-in-loop
+      await Promise.all(batch.map((game) => convertSingleGame(game)));
     }
 
     setIsConverting(false);
+    setIsStopping(false);
   }, [games, settings, convertSingleGame]);
 
   const stopConversion = useCallback(() => {
+    setIsStopping(true);
     cancelRef.current = true;
-    setIsConverting(false);
+    tiny.api.call('cancel');
   }, []);
 
-  const totalSize = games.reduce((acc, g) => {
-    const num = parseFloat(g.size);
-    return acc + (isNaN(num) ? 0 : num);
-  }, 0);
-
+  const totalSize = games.reduce((acc, g) => acc + (g.size ?? 0), 0);
   const completedCount = games.filter((g) => g.status === 'completed').length;
-  const queuedCount = games.filter(
-    (g) => g.status === 'queued' && g.enabled,
+  const pendingCount = games.filter(
+    (g) => (g.status === 'queued' || g.status === 'error') && g.enabled,
   ).length;
-  const convertingGame = games.find((g) => g.status === 'converting');
+  const convertingCount = games.filter((g) => g.status === 'converting').length;
 
   return {
     games,
     isConverting,
+    isStopping,
     destination,
     setDestination,
     settings,
     setSettings,
-    addGame,
+    browseGames,
     removeGame,
     toggleGame,
     setCustomDestination,
@@ -196,7 +184,7 @@ export function useGameQueue() {
     stopConversion,
     totalSize,
     completedCount,
-    queuedCount,
-    convertingGame,
+    pendingCount,
+    convertingCount,
   };
 }

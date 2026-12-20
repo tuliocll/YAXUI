@@ -701,7 +701,7 @@ declare interface Tiny {
     /** clear the find selection */
     stopFind(): Promise<any>;
     /** files dragged onto the window — real filesystem paths */
-    onDrop(fn: (paths: string[]) => void): void;
+    onDrop(fn: (paths: string[]) => void): () => void;
 
     /** native share sheet — anchor at the click's clientX/clientY */
     share(opts?: TinyShareOptions): Promise<any>;

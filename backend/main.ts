@@ -31,6 +31,8 @@ async function pump(stream: ReadableStream<Uint8Array>, onText: (t: string) => v
   }
 }
 
+const running = new Map<string, { kill(): void }>();
+
 async function convert(app: TinyApp, jobId: string, filePath: string, destination: string) {
   const exe = await findExe();
   if (!IS_WIN) await tjs.chmod(exe, 0o755).catch(() => {});
@@ -39,11 +41,25 @@ async function convert(app: TinyApp, jobId: string, filePath: string, destinatio
     stdout: 'pipe',
     stderr: 'pipe',
   });
-  const progress = (text: string) => app.push('xiso:progress', { jobId, text });
-  await Promise.all([pump(proc.stdout, progress), pump(proc.stderr, progress)]);
-  const st = await proc.wait();
-  if (st.exit_status === 0 && !st.term_signal) app.push('xiso:complete', { jobId });
-  else app.push('xiso:error', { jobId, message: `Processo encerrado com código ${st.exit_status}` });
+  running.set(jobId, proc);
+  // extract-xiso prints one line per step; a line that names an error is the best failure message.
+  let lastLine = '';
+  let errorLine = '';
+  const progress = (text: string) => {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) return;
+    for (const l of lines) if (/error|fail|cannot|unable/i.test(l)) errorLine = l;
+    lastLine = lines[lines.length - 1];
+    app.push('xiso:progress', { jobId, line: lastLine });
+  };
+  try {
+    await Promise.all([pump(proc.stdout, progress), pump(proc.stderr, progress)]);
+    const st = await proc.wait();
+    if (st.exit_status === 0 && !st.term_signal) app.push('xiso:complete', { jobId });
+    else app.push('xiso:error', { jobId, message: errorLine || lastLine || `extract-xiso exited with code ${st.exit_status}` });
+  } finally {
+    running.delete(jobId);
+  }
 }
 
 export const api: Record<string, TinyApiHandler> = {
@@ -54,4 +70,14 @@ export const api: Record<string, TinyApiHandler> = {
     );
     return true;
   },
+  // Stops every running extraction; each one then reports xiso:error.
+  cancel: () => {
+    for (const proc of running.values()) {
+      try { proc.kill(); } catch { /* already gone */ }
+    }
+    return true;
+  },
+  // File sizes in bytes, null where the file can't be read.
+  sizes: ({ paths }: { paths: string[] }) =>
+    Promise.all(paths.map((p) => tjs.stat(p).then((s: { size: number }) => s.size, () => null))),
 };

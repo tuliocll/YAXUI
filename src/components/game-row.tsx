@@ -1,261 +1,144 @@
-
-
-import { useState } from "react"
 import {
   Trash2,
   CheckCircle2,
   AlertCircle,
   Clock,
   Loader2,
-  MoreVertical,
+  MoreHorizontal,
   FolderOpen,
-  FolderSearch,
+  FolderX,
 } from "lucide-react"
-import { Button } from "../components/ui/button"
-import { Progress } from "../components/ui/progress"
-import { Badge } from "../components/ui/badge"
-import { Switch } from "../components/ui/switch"
+import { Button } from "./ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../components/ui/dropdown-menu"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from "../components/ui/dialog"
-import { Input } from "../components/ui/input"
+} from "./ui/dropdown-menu"
 import type { Game } from "../lib/types"
-import { cn } from "../lib/utils"
+import { cn, formatSize } from "../lib/utils"
+import { useT, type Key } from "../i18n"
+
+// Shared by the list header and every row so the columns line up.
+export const ROW_GRID =
+  "grid grid-cols-[1rem_minmax(0,1fr)_4.5rem_7.5rem_2.25rem] items-center gap-4 px-5"
 
 interface GameRowProps {
   game: Game
-  index: number
   onRemove: (id: string) => void
   onToggle: (id: string) => void
   onSetCustomDestination: (id: string, dest: string) => void
 }
 
-const statusConfig = {
-  queued: {
-    label: "In queue",
-    icon: Clock,
-    className: "bg-muted text-muted-foreground",
-  },
-  converting: {
-    label: "Converting",
-    icon: Loader2,
-    className: "bg-primary/10 text-primary",
-  },
-  completed: {
-    label: "Done",
-    icon: CheckCircle2,
-    className: "bg-primary/10 text-primary",
-  },
-  error: {
-    label: "Error",
-    icon: AlertCircle,
-    className: "bg-destructive/10 text-destructive",
-  },
+const statusConfig: Record<Game["status"], { label: Key; icon: typeof Clock; className: string }> = {
+  queued: { label: "status.queued", icon: Clock, className: "text-muted-foreground" },
+  converting: { label: "status.converting", icon: Loader2, className: "text-foreground" },
+  completed: { label: "status.completed", icon: CheckCircle2, className: "text-success" },
+  error: { label: "status.error", icon: AlertCircle, className: "text-destructive" },
 }
 
-export function GameRow({
-  game,
-  index,
-  onRemove,
-  onToggle,
-  onSetCustomDestination,
-}: GameRowProps) {
+export function GameRow({ game, onRemove, onToggle, onSetCustomDestination }: GameRowProps) {
+  const t = useT()
   const config = statusConfig[game.status]
   const StatusIcon = config.icon
-  const [destDialogOpen, setDestDialogOpen] = useState(false)
-  const [tempDest, setTempDest] = useState(game.customDestination)
-  const handleBrowseFolder = async () => {
-    const folder = await tiny.dialog.pickFolder()
-    if (folder) setTempDest(folder)
-  }
+  const locked = game.status === "converting" || game.status === "completed"
 
-  const handleSaveCustomDest = () => {
-    onSetCustomDestination(game.id, tempDest)
-    setDestDialogOpen(false)
+  const pickDestination = async () => {
+    const folder = await tiny.dialog.pickFolder()
+    if (folder) onSetCustomDestination(game.id, folder)
   }
 
   return (
-    <>
-      <div
-        className={cn(
-          "group flex items-center gap-4 px-5 py-3 transition-colors hover:bg-muted/50",
-          game.status === "converting" && "bg-primary/[0.03]",
-          !game.enabled && game.status === "queued" && "opacity-50"
+    <li
+      className={cn(
+        ROW_GRID,
+        "py-3 transition-colors hover:bg-muted/40",
+        !game.enabled && !locked && "opacity-55",
+      )}
+    >
+      <input
+        type="checkbox"
+        checked={game.enabled}
+        onChange={() => onToggle(game.id)}
+        disabled={locked}
+        aria-label={t("row.convert", { name: game.name })}
+        className="size-4 accent-primary"
+      />
+
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium" title={game.name}>
+          {game.name}
+        </p>
+        <p className="truncate font-mono text-xs text-muted-foreground select-text" title={game.filePath}>
+          {game.filePath}
+        </p>
+        {game.customDestination && (
+          <p
+            className="flex min-w-0 items-center gap-1 font-mono text-xs text-primary select-text"
+            title={t("row.extractsTo", { path: game.customDestination })}
+          >
+            <FolderOpen className="size-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{game.customDestination}</span>
+          </p>
         )}
-      >
-        {/* Toggle */}
-        <div className="flex flex-col items-center gap-0.5 shrink-0">
-          <Switch
-            checked={game.enabled}
-            onCheckedChange={() => onToggle(game.id)}
-            disabled={game.status === "converting" || game.status === "completed"}
-            className="shrink-0 data-[state=checked]:bg-primary"
-            aria-label={`Toggle processing ${game.name}`}
-          />
-          <span className="text-[10px] text-muted-foreground leading-none select-none">
-            Process
-          </span>
-        </div>
-
-        {/* Index */}
-        <span className="w-6 text-xs font-mono text-muted-foreground text-center shrink-0">
-          {String(index + 1).padStart(2, "0")}
-        </span>
-
-        {/* Name + path */}
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-foreground leading-tight">
-            {game.name}
-          </p>
-          <p className="truncate text-xs text-muted-foreground font-mono mt-0.5">
-            {game.filePath}
-          </p>
-          {game.customDestination && (
-            <p className="truncate text-xs text-primary/70 font-mono mt-0.5 flex items-center gap-1">
-              <FolderOpen className="h-3 w-3 shrink-0" />
-              {game.customDestination}
-            </p>
-          )}
-        </div>
-
-        {/* Size */}
-        <span className="text-xs text-muted-foreground font-mono shrink-0 w-16 text-right">
-          {game.size}
-        </span>
-
-        {/* Status badge */}
-        <Badge
-          variant="secondary"
-          className={cn(
-            "gap-1 text-xs shrink-0 border-0 font-medium",
-            config.className
-          )}
-        >
-          <StatusIcon
-            className={cn(
-              "h-3 w-3",
-              game.status === "converting" && "animate-spin"
-            )}
-          />
-          {config.label}
-        </Badge>
-
-        {/* Progress */}
-        <div className="w-24 shrink-0">
-          {game.status === "converting" ? (
-            <div className="flex flex-col gap-1">
-              <Progress value={game.progress} className="h-1.5" />
-              <span className="text-[10px] text-primary font-mono text-right">
-                {game.progress}%
-              </span>
+        {game.status === "converting" && (
+          <>
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+              <div className="bar-indeterminate h-full w-2/5 rounded-full bg-primary" />
             </div>
-          ) : game.status === "completed" ? (
-            <span className="text-xs text-primary font-medium block text-center">
-              100%
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground block text-center">
-              --
-            </span>
-          )}
-        </div>
-
-        {/* Three-dot menu */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              <MoreVertical className="h-4 w-4" />
-              <span className="sr-only">Game options</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem
-              onClick={() => {
-                setTempDest(game.customDestination)
-                setDestDialogOpen(true)
-              }}
-            >
-              <FolderOpen className="h-4 w-4 mr-2" />
-              Custom destination
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => onRemove(game.id)}
-              disabled={game.status === "converting"}
-              className="text-destructive focus:text-destructive"
-            >
-              <Trash2 className="h-4 w-4 mr-2" />
-              Remove
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <p className="mt-1 truncate font-mono text-xs text-muted-foreground" title={game.detail}>
+              {game.detail || t("row.starting")}
+            </p>
+          </>
+        )}
+        {game.status === "error" && game.detail && (
+          <p className="mt-0.5 truncate text-xs text-destructive select-text" title={game.detail}>
+            {game.detail}
+          </p>
+        )}
       </div>
 
-      {/* Custom destination dialog */}
-      <Dialog open={destDialogOpen} onOpenChange={setDestDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Custom Destination</DialogTitle>
-            <DialogDescription>
-              Set a specific output folder for{" "}
-              <span className="font-medium text-foreground">{game.name}</span>.
-              Leave empty to use the global destination.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex items-center gap-2">
-            <Input
-              placeholder="/path/to/custom/destination"
-              value={tempDest}
-              onChange={(e) => setTempDest(e.target.value)}
-              className="font-mono text-sm flex-1"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={handleBrowseFolder}
-              className="shrink-0"
-            >
-              <FolderSearch className="h-4 w-4" />
-              <span className="sr-only">Browse folder</span>
-            </Button>
-          </div>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setTempDest("")
-                onSetCustomDestination(game.id, "")
-                setDestDialogOpen(false)
-              }}
-            >
-              Clear
-            </Button>
-            <Button
-              onClick={handleSaveCustomDest}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              Save
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+      <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+        {formatSize(game.size)}
+      </span>
+
+      <span className={cn("flex items-center gap-1.5 text-xs font-medium", config.className)}>
+        <StatusIcon
+          className={cn("size-3.5 shrink-0", game.status === "converting" && "motion-safe:animate-spin")}
+          aria-hidden="true"
+        />
+        {t(config.label)}
+      </span>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={t("row.options", { name: game.name })}>
+            <MoreHorizontal aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuItem onSelect={pickDestination} disabled={locked}>
+            <FolderOpen aria-hidden="true" />
+            {t("row.chooseDestination")}
+          </DropdownMenuItem>
+          {game.customDestination && (
+            <DropdownMenuItem onSelect={() => onSetCustomDestination(game.id, "")} disabled={locked}>
+              <FolderX aria-hidden="true" />
+              {t("row.useDefaultDestination")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => onRemove(game.id)}
+            disabled={game.status === "converting"}
+            variant="destructive"
+          >
+            <Trash2 aria-hidden="true" />
+            {t("row.remove")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
   )
 }

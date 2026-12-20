@@ -4,10 +4,11 @@ export interface Game {
   id: string;
   name: string;
   filePath: string;
-  size: string;
+  /** bytes; null until read, or when the file can't be read */
+  size: number | null;
   status: GameStatus;
-  progress: number;
+  /** last line extract-xiso printed (while converting) or the error message */
+  detail: string;
   enabled: boolean;
   customDestination: string;
-  addedAt: Date;
 }

@@ -1,11 +1,9 @@
-
-
 import { useState } from "react"
-import { Settings2 } from "lucide-react"
-import { Button } from "../components/ui/button"
-import { Switch } from "../components/ui/switch"
-import { Label } from "../components/ui/label"
-import { Slider } from "../components/ui/slider"
+import { Monitor, Moon, Settings2, Sun } from "lucide-react"
+import { Button } from "./ui/button"
+import { Switch } from "./ui/switch"
+import { Label } from "./ui/label"
+import { Slider } from "./ui/slider"
 import {
   Dialog,
   DialogContent,
@@ -13,13 +11,11 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from "../components/ui/dialog"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "../components/ui/tooltip"
+} from "./ui/dialog"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip"
+import { cn } from "../lib/utils"
+import { LANGUAGES, useT, type Lang } from "../i18n"
+import { getPrefs, savePrefs, type Prefs, type Theme } from "../lib/prefs"
 
 export interface ConversionSettings {
   parallelEnabled: boolean
@@ -32,21 +28,27 @@ interface SettingsModalProps {
   disabled?: boolean
 }
 
-export function SettingsModal({
-  settings,
-  onSettingsChange,
-  disabled,
-}: SettingsModalProps) {
+const THEMES = [
+  { value: "system", icon: Monitor },
+  { value: "light", icon: Sun },
+  { value: "dark", icon: Moon },
+] as const
+
+export function SettingsModal({ settings, onSettingsChange, disabled }: SettingsModalProps) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<ConversionSettings>(settings)
+  const [prefs, setPrefs] = useState<Prefs>(getPrefs)
 
   const handleOpen = () => {
     setDraft({ ...settings })
+    setPrefs(getPrefs())
     setOpen(true)
   }
 
   const handleSave = () => {
     onSettingsChange(draft)
+    savePrefs(prefs)
     setOpen(false)
   }
 
@@ -60,40 +62,28 @@ export function SettingsModal({
               size="icon"
               onClick={handleOpen}
               disabled={disabled}
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground"
+              aria-label={t("settings.open")}
             >
-              <Settings2 className="h-4 w-4" />
-              <span className="sr-only">Settings</span>
+              <Settings2 aria-hidden="true" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">
-            <p>Conversion settings</p>
-          </TooltipContent>
+          <TooltipContent side="bottom">{t("settings.open")}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Conversion Settings</DialogTitle>
-            <DialogDescription>
-              Configure how the conversion queue is processed.
-            </DialogDescription>
+            <DialogTitle>{t("settings.title")}</DialogTitle>
+            <DialogDescription>{t("settings.description")}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-6 py-2">
-            {/* Parallel processing toggle */}
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
-                <Label
-                  htmlFor="parallel-toggle"
-                  className="text-sm font-medium"
-                >
-                  Parallel Processing
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Convert multiple games at the same time
-                </p>
+                <Label htmlFor="parallel-toggle">{t("settings.parallel")}</Label>
+                <p className="text-sm text-muted-foreground">{t("settings.parallelHint")}</p>
               </div>
               <Switch
                 id="parallel-toggle"
@@ -101,19 +91,13 @@ export function SettingsModal({
                 onCheckedChange={(checked) =>
                   setDraft((prev) => ({ ...prev, parallelEnabled: checked }))
                 }
-                className="data-[state=checked]:bg-primary"
               />
             </div>
 
-            {/* Concurrency slider */}
-            <div
-              className={`space-y-3 transition-opacity ${draft.parallelEnabled ? "opacity-100" : "opacity-40 pointer-events-none"}`}
-            >
+            <div className={cn("space-y-3", !draft.parallelEnabled && "opacity-50")}>
               <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">
-                  Max Concurrent Jobs
-                </Label>
-                <span className="text-sm font-mono font-semibold text-primary tabular-nums bg-primary/10 rounded-md px-2 py-0.5">
+                <Label id="concurrency-label">{t("settings.concurrency")}</Label>
+                <span className="font-mono text-sm font-semibold tabular-nums text-primary">
                   {draft.parallelCount}
                 </span>
               </div>
@@ -122,33 +106,61 @@ export function SettingsModal({
                 max={8}
                 step={1}
                 value={[draft.parallelCount]}
-                onValueChange={([val]) =>
-                  setDraft((prev) => ({ ...prev, parallelCount: val }))
-                }
-                className="w-full"
+                onValueChange={([val]) => setDraft((prev) => ({ ...prev, parallelCount: val }))}
+                disabled={!draft.parallelEnabled}
+                aria-labelledby="concurrency-label"
               />
-              <div className="flex justify-between text-[10px] text-muted-foreground px-0.5">
-                <span>2</span>
-                <span>4</span>
-                <span>6</span>
-                <span>8</span>
+              <p className="text-sm text-muted-foreground">{t("settings.concurrencyHint")}</p>
+            </div>
+
+            <div className="space-y-2 border-t pt-6">
+              <Label id="theme-label">{t("settings.theme")}</Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="theme-label"
+                className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1"
+              >
+                {THEMES.map(({ value, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={prefs.theme === value}
+                    onClick={() => setPrefs((p) => ({ ...p, theme: value as Theme }))}
+                    className={cn(
+                      "flex items-center justify-center gap-1.5 rounded-md py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+                      prefs.theme === value && "bg-card text-foreground shadow-sm",
+                    )}
+                  >
+                    <Icon className="size-4" aria-hidden="true" />
+                    {t(`settings.theme.${value}`)}
+                  </button>
+                ))}
               </div>
-              <p className="text-xs text-muted-foreground">
-                Higher values speed up the queue but use more system resources.
-              </p>
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="language">{t("settings.language")}</Label>
+              <select
+                id="language"
+                value={prefs.lang}
+                onChange={(e) => setPrefs((p) => ({ ...p, lang: e.target.value as Lang }))}
+                className="h-9 rounded-md border bg-card px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {Object.entries(LANGUAGES).map(([code, { label }]) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t("settings.cancel")}
             </Button>
-            <Button
-              onClick={handleSave}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              Save Settings
-            </Button>
+            <Button onClick={handleSave}>{t("settings.save")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
