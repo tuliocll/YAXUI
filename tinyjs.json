@@ -1,0 +1,20 @@
+{
+  "$schema": "https://tinyjs.app/schema/tinyjs.schema.json",
+  "name": "yaxui",
+  "title": "YAXUI",
+  "size": "1024x728",
+  "id": "org.yaxui.YAXUI",
+  "version": "1.2.0",
+  "minTinyjsVersion": "0.50.1",
+  "update": {
+    "url": "https://github.com/tuliocll/YAXUI/releases/latest/download/manifest.json",
+    "auto": "launch"
+  },
+  "backend": "backend/main.ts",
+  "frontend": {
+    "build": "npm run build",
+    "dist": "dist",
+    "dev": "npm run dev",
+    "devUrl": "http://127.0.0.1:5173"
+  }
+}
