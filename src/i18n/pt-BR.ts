@@ -61,6 +61,7 @@ const ptBR: Translation = {
   'settings.theme.light': 'Claro',
   'settings.theme.dark': 'Escuro',
   'settings.language': 'Idioma',
+  'settings.openSource': 'O YAXUI é livre e open source (MIT). Código, issues e traduções ficam no GitHub.',
   'settings.cancel': 'Cancelar',
   'settings.save': 'Salvar',
 

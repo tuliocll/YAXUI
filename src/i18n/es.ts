@@ -61,6 +61,7 @@ const es: Translation = {
   'settings.theme.light': 'Claro',
   'settings.theme.dark': 'Oscuro',
   'settings.language': 'Idioma',
+  'settings.openSource': 'YAXUI es libre y de código abierto (MIT). El código, los issues y las traducciones están en GitHub.',
   'settings.cancel': 'Cancelar',
   'settings.save': 'Guardar',
 

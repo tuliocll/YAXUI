@@ -62,6 +62,7 @@ const en = {
   'settings.theme.light': 'Light',
   'settings.theme.dark': 'Dark',
   'settings.language': 'Language',
+  'settings.openSource': 'YAXUI is free and open source (MIT). Code, issues and translations are on GitHub.',
   'settings.cancel': 'Cancel',
   'settings.save': 'Save Settings',
 

@@ -4,7 +4,7 @@
   "title": "YAXUI",
   "size": "1024x728",
   "id": "org.yaxui.YAXUI",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "minTinyjsVersion": "0.50.1",
   "update": {
     "url": "https://github.com/tuliocll/YAXUI/releases/latest/download/manifest.json",
