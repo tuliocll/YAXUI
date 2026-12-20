@@ -5,7 +5,7 @@ import { t } from '../i18n';
 
 function extractFileName(filePath: string): string {
   const segments = filePath.replace(/\\/g, '/').split('/');
-  const file = segments[segments.length - 1] || 'Unknown';
+  const file = segments[segments.length - 1] || filePath;
   return file.replace(/\.iso$/i, '');
 }
 
@@ -19,6 +19,9 @@ export function useGameQueue() {
     parallelCount: 2,
   });
   const cancelRef = useRef(false);
+  // The queue as last rendered: the conversion loop reads it so removals and unchecks mid-run count.
+  const gamesRef = useRef(games);
+  gamesRef.current = games;
 
   const patchGame = useCallback((id: string, patch: Partial<Game>) => {
     setGames((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
@@ -49,7 +52,7 @@ export function useGameQueue() {
       setGames((prev) =>
         prev.map((g) => (byPath.has(g.filePath) ? { ...g, size: byPath.get(g.filePath) ?? null } : g)),
       );
-    });
+    }, () => { /* sizes stay "—" */ });
   }, []);
 
   // Files dropped anywhere on the window; the bridge gives real paths.
@@ -138,20 +141,26 @@ export function useGameQueue() {
     setIsConverting(true);
     cancelRef.current = false;
 
-    const enabledQueued = games.filter(
-      (g) => (g.status === 'queued' || g.status === 'error') && g.enabled,
-    );
-    const batchSize = settings.parallelEnabled ? settings.parallelCount : 1;
-    for (let i = 0; i < enabledQueued.length; i += batchSize) {
-      if (cancelRef.current) break;
-      const batch = enabledQueued.slice(i, i + batchSize);
-      // eslint-disable-next-line no-await-in-loop
-      await Promise.all(batch.map((game) => convertSingleGame(game)));
-    }
+    // A pool: each slot takes the next pending game from the live queue as soon as it is free.
+    // `taken` keeps a game from running twice in one run (a failed one waits for the next Convert).
+    const taken = new Set<string>();
+    const next = () =>
+      gamesRef.current.find(
+        (g) => g.enabled && (g.status === 'queued' || g.status === 'error') && !taken.has(g.id),
+      );
+    const slot = async () => {
+      for (let game = next(); game && !cancelRef.current; game = next()) {
+        taken.add(game.id);
+        // eslint-disable-next-line no-await-in-loop
+        await convertSingleGame(game);
+      }
+    };
+    const slots = settings.parallelEnabled ? settings.parallelCount : 1;
+    await Promise.all(Array.from({ length: slots }, slot));
 
     setIsConverting(false);
     setIsStopping(false);
-  }, [games, settings, convertSingleGame]);
+  }, [settings, convertSingleGame]);
 
   const stopConversion = useCallback(() => {
     setIsStopping(true);

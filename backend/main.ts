@@ -18,42 +18,56 @@ async function findExe(): Promise<string> {
     const p = `${base}/extract-xiso/${EXE}`;
     try { await tjs.stat(p); return p; } catch { /* try next */ }
   }
-  throw new Error('extract-xiso não encontrado');
+  throw new Error('extract-xiso binary not found');
 }
 
-async function pump(stream: ReadableStream<Uint8Array>, onText: (t: string) => void) {
+// Feeds a stream's text to onLine one whole line at a time (chunks can end mid-line).
+async function pumpLines(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void) {
   const reader = stream.getReader();
   const dec = new TextDecoder();
+  let rest = '';
   for (;;) {
     const { value, done } = await reader.read();
-    if (done) return;
-    onText(dec.decode(value, { stream: true }));
+    if (done) break;
+    const parts = (rest + dec.decode(value, { stream: true })).split(/\r?\n/);
+    rest = parts.pop() ?? '';
+    parts.forEach(onLine);
   }
+  if (rest) onLine(rest);
 }
 
 const running = new Map<string, { kill(): void }>();
+let stoppedAt = 0;
 
 async function convert(app: TinyApp, jobId: string, filePath: string, destination: string) {
+  const startedAt = Date.now();
   const exe = await findExe();
   if (!IS_WIN) await tjs.chmod(exe, 0o755).catch(() => {});
+  // Stop was pressed while this job was getting ready: never start the process.
+  if (stoppedAt >= startedAt) throw new Error('Stopped');
   const proc = tjs.spawn([exe, '-x', filePath], {
     cwd: destination || dirOf(filePath),
     stdout: 'pipe',
     stderr: 'pipe',
   });
   running.set(jobId, proc);
-  // extract-xiso prints one line per step; a line that names an error is the best failure message.
+  // extract-xiso prints a line per file (thousands per game), so the page gets at most ~10 updates a second.
   let lastLine = '';
   let errorLine = '';
-  const progress = (text: string) => {
-    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    if (lines.length === 0) return;
-    for (const l of lines) if (/error|fail|cannot|unable/i.test(l)) errorLine = l;
-    lastLine = lines[lines.length - 1];
-    app.push('xiso:progress', { jobId, line: lastLine });
+  let pushedAt = 0;
+  const onLine = (raw: string) => {
+    const line = raw.trim();
+    if (!line) return;
+    lastLine = line;
+    if (/error|fail|cannot|unable/i.test(line)) errorLine = line;
+    const now = Date.now();
+    if (now - pushedAt >= 100) {
+      pushedAt = now;
+      app.push('xiso:progress', { jobId, line });
+    }
   };
   try {
-    await Promise.all([pump(proc.stdout, progress), pump(proc.stderr, progress)]);
+    await Promise.all([pumpLines(proc.stdout, onLine), pumpLines(proc.stderr, onLine)]);
     const st = await proc.wait();
     if (st.exit_status === 0 && !st.term_signal) app.push('xiso:complete', { jobId });
     else app.push('xiso:error', { jobId, message: errorLine || lastLine || `extract-xiso exited with code ${st.exit_status}` });
@@ -70,8 +84,9 @@ export const api: Record<string, TinyApiHandler> = {
     );
     return true;
   },
-  // Stops every running extraction; each one then reports xiso:error.
+  // Stops every running extraction and any about to start; each then reports xiso:error.
   cancel: () => {
+    stoppedAt = Date.now();
     for (const proc of running.values()) {
       try { proc.kill(); } catch { /* already gone */ }
     }

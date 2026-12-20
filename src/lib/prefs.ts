@@ -34,5 +34,5 @@ export async function loadPrefs() {
 
 export function savePrefs(prefs: Prefs) {
   applyPrefs(prefs)
-  tiny.store.set('prefs', prefs)
+  tiny.store.set('prefs', prefs).catch(() => { /* applied for this session anyway */ })
 }
