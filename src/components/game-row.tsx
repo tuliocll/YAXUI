@@ -1,3 +1,4 @@
+import { useState } from "react"
 import {
   Trash2,
   CheckCircle2,
@@ -7,6 +8,8 @@ import {
   MoreHorizontal,
   FolderOpen,
   FolderX,
+  Copy,
+  Check,
 } from "lucide-react"
 import { Button } from "./ui/button"
 import {
@@ -16,6 +19,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./ui/dialog"
 import type { Game } from "../lib/types"
 import { cn, formatSize } from "../lib/utils"
 import { useT, type Key } from "../i18n"
@@ -36,6 +49,46 @@ const statusConfig: Record<Game["status"], { label: Key; icon: typeof Clock; cla
   converting: { label: "status.converting", icon: Loader2, className: "text-foreground" },
   completed: { label: "status.completed", icon: CheckCircle2, className: "text-success" },
   error: { label: "status.error", icon: AlertCircle, className: "text-destructive" },
+}
+
+// The one-line error under the game; a click opens the whole message to read or copy.
+function ErrorDetail({ name, message }: { name: string; message: string }) {
+  const t = useT()
+  const [copied, setCopied] = useState(false)
+  const copy = () =>
+    tiny.clipboard.write({ text: message }).then(() => setCopied(true), () => {})
+
+  return (
+    <Dialog onOpenChange={() => setCopied(false)}>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className="mt-0.5 block w-full truncate rounded-sm text-left text-xs text-destructive underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          title={t("row.errorShow")}
+        >
+          {message}
+        </button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("row.errorTitle", { name })}</DialogTitle>
+          <DialogDescription className="sr-only">{t("row.errorShow")}</DialogDescription>
+        </DialogHeader>
+        <pre className="max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere select-text">
+          {message}
+        </pre>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="ghost">{t("row.close")}</Button>
+          </DialogClose>
+          <Button onClick={copy}>
+            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            {copied ? t("row.copied") : t("row.copy")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 export function GameRow({ game, onRemove, onToggle, onSetCustomDestination }: GameRowProps) {
@@ -92,11 +145,7 @@ export function GameRow({ game, onRemove, onToggle, onSetCustomDestination }: Ga
             </p>
           </>
         )}
-        {game.status === "error" && game.detail && (
-          <p className="mt-0.5 truncate text-xs text-destructive select-text" title={game.detail}>
-            {game.detail}
-          </p>
-        )}
+        {game.status === "error" && game.detail && <ErrorDetail name={game.name} message={game.detail} />}
       </div>
 
       <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">

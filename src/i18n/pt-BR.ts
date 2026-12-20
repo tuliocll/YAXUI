@@ -24,6 +24,11 @@ const ptBR: Translation = {
   'row.chooseDestination': 'Escolher destino…',
   'row.useDefaultDestination': 'Usar destino padrão',
   'row.remove': 'Remover da fila',
+  'row.errorTitle': 'Falha em {name}',
+  'row.errorShow': 'Ver o erro completo',
+  'row.copy': 'Copiar',
+  'row.copied': 'Copiado',
+  'row.close': 'Fechar',
 
   'footer.destination': 'Destino',
   'footer.sameFolder': 'Mesma pasta de cada ISO',

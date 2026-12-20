@@ -25,6 +25,11 @@ const en = {
   'row.chooseDestination': 'Choose Destination…',
   'row.useDefaultDestination': 'Use Default Destination',
   'row.remove': 'Remove from Queue',
+  'row.errorTitle': '{name} failed',
+  'row.errorShow': 'Show the full error',
+  'row.copy': 'Copy',
+  'row.copied': 'Copied',
+  'row.close': 'Close',
 
   'footer.destination': 'Destination',
   'footer.sameFolder': 'Same folder as each ISO',

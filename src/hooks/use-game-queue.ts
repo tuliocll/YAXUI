@@ -58,6 +58,18 @@ export function useGameQueue() {
   // Files dropped anywhere on the window; the bridge gives real paths.
   useEffect(() => tiny.win.onDrop(addGames), [addGames]);
 
+  // Parallel options survive restarts, like theme and language.
+  useEffect(() => {
+    tiny.store.get('conversion').then((s: Partial<ConversionSettings> | null) => {
+      if (typeof s?.parallelEnabled === 'boolean' && Number.isInteger(s.parallelCount))
+        setSettings({ parallelEnabled: s.parallelEnabled, parallelCount: Math.min(8, Math.max(2, s.parallelCount!)) });
+    }, () => {});
+  }, []);
+  const saveSettings = useCallback((s: ConversionSettings) => {
+    setSettings(s);
+    tiny.store.set('conversion', s).catch(() => { /* kept for this session anyway */ });
+  }, []);
+
   const browseGames = useCallback(async () => {
     const paths = await tiny.dialog.openFiles({ types: ['iso'] });
     if (paths) addGames(paths);
@@ -182,7 +194,7 @@ export function useGameQueue() {
     destination,
     setDestination,
     settings,
-    setSettings,
+    setSettings: saveSettings,
     browseGames,
     removeGame,
     toggleGame,

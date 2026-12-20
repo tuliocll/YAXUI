@@ -24,6 +24,11 @@ const es: Translation = {
   'row.chooseDestination': 'Elegir destino…',
   'row.useDefaultDestination': 'Usar destino predeterminado',
   'row.remove': 'Quitar de la cola',
+  'row.errorTitle': 'Error en {name}',
+  'row.errorShow': 'Ver el error completo',
+  'row.copy': 'Copiar',
+  'row.copied': 'Copiado',
+  'row.close': 'Cerrar',
 
   'footer.destination': 'Destino',
   'footer.sameFolder': 'La misma carpeta de cada ISO',

@@ -128,9 +128,9 @@ macOS builds are ad-hoc signed, not notarized, so Gatekeeper asks users to allow
 
 - [ ] **Real progress percentage** — `extract-xiso` prints no percentage, so the bar is indeterminate; counting files from `extract-xiso -l` first could give a real one.
 - [ ] **Test the tinyjs build on Linux and macOS** — it ships the right `extract-xiso` per OS (macOS: arm64 and x64), but so far the tinyjs version has only been tested on Windows.
-- [x] **Make parallel jobs optional** — toggle and job count in the settings.
-- [x] **Per-job custom output paths** — set from each game's menu.
-- [x] **Better error handling** — the `extract-xiso` error is shown under the game.
+- [x] **Make parallel jobs optional** — toggle and job count in the settings (from 1.2.0; 2.0.0 fixed the queue and saves the choice).
+- [x] **Per-job custom output paths** — set from each game's menu (from 1.2.0; 2.0.0 uses the native folder picker).
+- [x] **Better error handling** — the `extract-xiso` error is shown under the game; click it for the full message and a Copy button. It picks the line that mentions an error, so an unusual wording can fall back to the last output line.
 - [x] **Migrate to something lighter than Electron** — done with tinyjs instead of Tauri: about 6 MB instead of 150 MB+, with native dialogs and built-in auto-update.
 
 ---
