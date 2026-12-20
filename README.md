@@ -1,148 +1,99 @@
 <img src="icon.png" alt="YAXUI icon" width="128" />
 
-# YAXUI - Yet Another xiso UI
+# YAXUI: Yet Another xiso UI
 
-A tiny (~6 MB) desktop GUI for converting Xbox ISO files — because using `extract-xiso` via CLI on a boring Sunday afternoon was getting old.
-
-Runs on **Windows** (x64), **macOS** 15+ and **Linux** (glibc 2.35+, needs `libwebkit2gtk-4.1-0`).
-
-![Screenshot of the YAXUI interface showing a game queue with progress bars and settings options](screenshot.png)
-
-## Download
-
-**[→ Download the latest release](https://github.com/tuliocll/YAXUI/releases/latest)**
-
----
+A tiny (~6 MB) desktop app that extracts Xbox ISO files with [`extract-xiso`](https://github.com/XboxDev/extract-xiso), because running it by hand on a boring Sunday afternoon got old.
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows)
 ![macOS](https://img.shields.io/badge/macOS-arm64%20%7C%20x64-000000?logo=apple)
 ![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20arm64-FCC624?logo=linux&logoColor=black)
-![tinyjs](https://img.shields.io/badge/tinyjs-0.50-222222)
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 
-> ⚠️ This is not a polished, production-ready project. It was built in a single Sunday afternoon as a personal tool to scratch my own itch. Don't expect enterprise-grade code.
+![The YAXUI window with a queue of games, their sizes and status](screenshot.png)
 
-## What it does
+## Download
 
-Drop your Xbox `.iso` files on the window, hit Convert, and let it rip. The app handles the conversion job orchestration so you don't have to babysit a terminal.
+**[Get the latest release](https://github.com/tuliocll/YAXUI/releases/latest)**. The app checks for new versions on launch and offers to install them.
 
-Key features:
+| OS | Needs | First launch |
+|---|---|---|
+| Windows 10/11 x64 | WebView2 (preinstalled on 11) | |
+| macOS 15+, Apple Silicon or Intel | | The app is not notarized: allow it once in System Settings → Privacy & Security |
+| Linux x64/arm64, glibc 2.35+ (Ubuntu 22.04, Debian 12 and newer) | `libwebkit2gtk-4.1-0` | |
 
-- **Drag & drop** — drop one or many `.iso` files on the window, or browse for several at once; duplicates are skipped
-- **Conversion queue** — real file sizes, a checkbox to skip a game, and failed games retried on the next run
-- **Sequential or parallel conversion** — one at a time, or 2–8 at once from the settings
-- **Per-game destination** — each game can extract to its own folder; by default it goes next to its ISO
-- **Live status** — the file being extracted right now, and the real `extract-xiso` error when a game fails
-- **Stop anytime** — Stop kills the running `extract-xiso` and puts the game back in the queue
-- **Theme and language** — System, Light or Dark; English, Português (Brasil) or Español, picked in the settings and remembered
-- **Auto-update** — checks for a new release on launch and offers to install it
+## Features
 
-The queue + UI is really the whole point here. The actual ISO extraction heavy lifting is done entirely by `extract-xiso` — I just built the interface and the job orchestration around it.
+- **Drag and drop** one or many `.iso` files on the window, or browse for them. Duplicates are skipped.
+- **A queue** with real file sizes and a checkbox per game. Failed games are retried on the next run.
+- **One at a time or in parallel**, 2 to 8 games at once, set in the settings.
+- **Per-game destination**, chosen from each game's menu. By default a game extracts next to its ISO.
+- **Live status**: the file being extracted, and when a game fails, the `extract-xiso` error. Click it to read the whole message and copy it.
+- **Stop** kills the running extraction and puts the game back in the queue.
+- **Theme** (System, Light, Dark) and **language** (English, Português (Brasil), Español), remembered between launches.
 
----
+The extraction itself is all `extract-xiso`, by the [XboxDev](https://github.com/XboxDev) team. YAXUI is the interface and the job queue around it.
 
-## Credits
+## Development
 
-All the hard work of actually extracting Xbox ISOs goes to **[extract-xiso](https://github.com/XboxDev/extract-xiso)** by the XboxDev team. This project is just a GUI wrapper and a job queue on top of their binary.
+Built with [tinyjs](https://tinyjs.app/) (the OS webview plus a txiki.js backend), React 19, TypeScript, Tailwind CSS v4 and Vite.
 
----
+Install tinyjs:
 
-## Tech Stack
+```bash
+# Windows (PowerShell)
+irm https://tinyjs.app/install.ps1 | iex
+# macOS / Linux
+curl -fsSL https://tinyjs.app/install | sh
+```
 
-- **[tinyjs](https://tinyjs.app/)** — desktop shell (OS webview + txiki.js backend), handles native file dialogs and spawns the `extract-xiso` process
-- **[React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)** — UI layer
-- **[Tailwind CSS v4](https://tailwindcss.com/)** — styling
-- **[shadcn/ui](https://ui.shadcn.com/) + [Radix UI](https://www.radix-ui.com/)** — component primitives
-- **[v0](https://v0.dev/)** — used to generate the initial UI design/components
-- **[Vite](https://vite.dev/)** — bundler
-
----
-
-## Running locally
-
-Install [tinyjs](https://tinyjs.app/) (Windows: `irm https://tinyjs.app/install.ps1 | iex`, macOS/Linux: `curl -fsSL https://tinyjs.app/install | sh`), then clone the repo and install dependencies:
+Then:
 
 ```bash
 git clone https://github.com/tuliocll/YAXUI
-
 cd YAXUI
-
 npm install
+npm start          # the app in a native window, with hot reload
+npm run package    # a build for the OS you are on, in dist/
 ```
 
-Start in development mode (Vite with HMR inside the native window):
-
-```bash
-npm start        # tinyjs dev
-```
-
-Package for production (output in `dist/`, builds only for the OS you run it on):
-
-```bash
-npm run package  # tinyjs build
-```
-
-### Project layout
+If `npm start` says another Vite process is running, an earlier session left it open: stop the PID it prints.
 
 ```
-tinyjs.json            app config (name, version, window size, auto-update)
-backend/main.ts        txiki.js backend: spawns extract-xiso, pushes progress to the page
-src/                   React UI (calls tiny.dialog.* and tiny.api.call('convert', …))
-src/i18n/              translations (see Translating)
-public/extract-xiso/   extract-xiso binaries per OS, shipped with the app
-icon.png               1024×1024 app icon (source: design/icon.svg)
+tinyjs.json            app config: name, version, window, auto-update
+backend/main.ts        backend: runs extract-xiso, streams its output to the page
+src/                   React UI
+src/i18n/              translations
+public/extract-xiso/   extract-xiso binaries for each OS, shipped with the app
+design/icon.svg        source of icon.png
 ```
 
 ### Translating
 
-All UI text lives in `src/i18n/`, one file per language. English (`en.ts`) is the source.
+All text lives in `src/i18n/`, one file per language, with `en.ts` as the source. To add a language:
 
-To add a language:
-
-1. Copy `src/i18n/en.ts` to `src/i18n/<code>.ts` (e.g. `fr.ts`, `de.ts`, `pt-PT.ts`) and type it like the others:
+1. Copy `en.ts` to `<code>.ts` (`fr.ts`, `de.ts`, `pt-PT.ts`…) and type it like the others:
    ```ts
    import type { Translation } from '.'
    const fr: Translation = { 'header.addIsos': 'Ajouter des ISO', /* … */ }
    export default fr
    ```
-2. Translate the values only; keep the keys. `{name}` placeholders stay as they are. A key ending in `_one` is the singular form of its base key.
-3. Register it in `src/i18n/index.ts`, in `LANGUAGES` (the label is shown in the language picker, written in that language), and add its code to `detectLang()` if the system language should pick it automatically.
-4. Run `npm run build`. TypeScript fails on any missing or misspelled key, so a build that passes means the translation is complete.
+2. Translate the values and keep the keys. Leave `{name}` placeholders as they are. A key ending in `_one` is the singular of its base key.
+3. Add it to `LANGUAGES` in `src/i18n/index.ts`, with its name written in that language. Add its code to `detectLang()` too if the system language should select it.
+4. Run `npm run build`: it fails on any missing or misspelled key.
 
 Then open a pull request. Fixes to existing translations are welcome too.
 
-### Releasing an update
-
-The app checks `https://github.com/tuliocll/YAXUI/releases/latest/download/manifest.json` on launch. CI (`.github/workflows/build.yml`) builds and publishes everything:
+### Releasing
 
 1. Bump `version` in `tinyjs.json` and commit.
-2. Tag it with the same version and push: `git tag v1.3.0 && git push origin v1.3.0`.
+2. Tag the same version and push it: `git tag v2.2.0 && git push origin v2.2.0`.
 
-CI builds Windows x64, macOS (arm64 and x86_64) and Linux (x64 and arm64), merges the per-platform manifest fragments into one `manifest.json`, and creates the GitHub release with all of them. Run the workflow by hand (Actions → Build → Run workflow) to get the builds as artifacts without releasing.
+CI (`.github/workflows/build.yml`) builds every OS and CPU, merges their update manifests and publishes the GitHub release. To get the builds without releasing, run the workflow by hand from the Actions tab.
 
-macOS builds are ad-hoc signed, not notarized, so Gatekeeper asks users to allow the app the first time.
+## Roadmap
 
----
-
-## Roadmap / Known Debt
-
-- [ ] **Real progress percentage** — `extract-xiso` prints no percentage, so the bar is indeterminate; counting files from `extract-xiso -l` first could give a real one.
-- [ ] **Test the tinyjs build on Linux and macOS** — it ships the right `extract-xiso` per OS (macOS: arm64 and x64), but so far the tinyjs version has only been tested on Windows.
-- [x] **Make parallel jobs optional** — toggle and job count in the settings (from 1.2.0; 2.0.0 fixed the queue and saves the choice).
-- [x] **Per-job custom output paths** — set from each game's menu (from 1.2.0; 2.0.0 uses the native folder picker).
-- [x] **Better error handling** — the `extract-xiso` error is shown under the game; click it for the full message and a Copy button. It picks the line that mentions an error, so an unusual wording can fall back to the last output line.
-- [x] **Migrate to something lighter than Electron** — done with tinyjs instead of Tauri: about 6 MB instead of 150 MB+, with native dialogs and built-in auto-update.
-
----
-
-## About the author
-
-Built by **Tulio Calil**
-
-- Website: [tuliocalil.com](https://tuliocalil.com/)
-
----
+- [ ] **Real progress percentage.** `extract-xiso` prints no percentage, so the bar is indeterminate. Counting files with `extract-xiso -l` first could give one.
+- [ ] **Test on macOS and Linux.** CI builds them, but so far the app has only been tried on Windows.
 
 ## License
 
-MIT
+MIT. Made by [Tulio Calil](https://tuliocalil.com/).
